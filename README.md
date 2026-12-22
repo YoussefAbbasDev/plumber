@@ -44,9 +44,11 @@ npm run preview # معاينة البناء (من غير API محلي)
 1. ارفع المشروع على GitHub (أو أي Git provider) واستورد الريبو في [Vercel](https://vercel.com/new).
 2. إعدادات Vite هتتكشف تلقائيًا: Build Command = `vite build`، Output Directory = `dist`.
 3. من **Storage** في Vercel Dashboard أنشئ **Blob Store** واختار **Private** (مهم: الكود بيعمل قراءة وكتابة بـ `access: 'private'`).
-4. اربط الـ Blob Store بالمشروع (Connect Project). Vercel هيضيف متغيرات الاتصال تلقائيًا (`BLOB_READ_WRITE_TOKEN`، أو `BLOB_STORE_ID` مع Vercel OIDC).
+4. من تبويب **Projects** داخل الـ Blob Store، اربطه بمشروع Vercel وتأكد إن بيئة **Production** متوصلة. الربط يوفّر `BLOB_STORE_ID` و`VERCEL_OIDC_TOKEN` تلقائيًا؛ لو هتستخدم token يدوي، أضف `BLOB_READ_WRITE_TOKEN` كمتغير بيئة في مشروع Vercel.
 5. تأكد إن إصدار Node في المشروع `22.x` (مضبوط في `package.json`).
-6. اعمل Redeploy.
+6. اعمل Redeploy بعد ربط المخزن أو تغيير متغيرات البيئة عشان الـ Function تلتقط الإعدادات.
+
+> لو `/api/products` رجّع `500`، راجع **Deployments → أحدث deployment → Functions → `/api/products` → Logs** لمعرفة الخطأ الفعلي، وتأكد أن اتصال Blob موجود في بيئة **Production**. رسالة `FUNCTION_INVOCATION_FAILED` تعني أن الـ Function تعطلت؛ لا تكفي وحدها لتحديد السبب.
 
 مش محتاج تعمل أي حاجة يدويًا في الـ Blob Store: أول طلب `GET /api/products` هينشئ `catalog/products.json` بالـ 359 منتج لو الملف مش موجود.
 

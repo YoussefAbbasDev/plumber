@@ -35,7 +35,13 @@ async function request(url, options = {}) {
   }
 
   if (!response.ok) {
-    throw new ApiError(payload?.error || 'حصلت مشكلة، جرّب تاني.', {
+    const errorMessage =
+      typeof payload?.error === 'string'
+        ? payload.error
+        : typeof payload?.error?.message === 'string'
+          ? payload.error.message
+          : `حصلت مشكلة، جرّب تاني. (${response.status})`;
+    throw new ApiError(errorMessage, {
       errors: payload?.errors ?? null,
       status: response.status,
     });
