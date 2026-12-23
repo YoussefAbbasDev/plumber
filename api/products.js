@@ -1,6 +1,6 @@
-import { readJsonBody, sendJson } from './vercel-handler.js';
-import { createBlobStore } from './blob-store.js';
-import { routeProductRequest, createProductService } from './product-service.js';
+import { readJsonBody, sendJson } from './_lib/vercel-handler.js';
+import { createBlobStore } from './_lib/blob-store.js';
+import { routeProductRequest, createProductService } from './_lib/product-service.js';
 
 export default async function handler(req, res) {
   const method = (req.method || 'GET').toUpperCase();
