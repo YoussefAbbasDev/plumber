@@ -234,6 +234,19 @@ a:focus-visible,
   padding-inline: 18px;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.auth-button {
+  min-height: 40px;
+  padding-inline: 14px;
+  font-size: 0.82rem;
+}
+
 .icon-btn {
   width: 34px;
   height: 34px;
@@ -1347,6 +1360,11 @@ a:focus-visible,
     font-size: 0.82rem;
   }
 
+  .auth-button {
+    padding-inline: 12px;
+    font-size: 0.78rem;
+  }
+
   .suggestion {
     padding: 8px;
   }
@@ -1392,6 +1410,14 @@ a:focus-visible,
 
   .add-button svg {
     display: none;
+  }
+
+  .auth-button span {
+    display: none;
+  }
+
+  .auth-button {
+    padding-inline: 10px;
   }
 
   .suggestion-code {

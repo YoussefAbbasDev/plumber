@@ -10,11 +10,14 @@ import { FilterBar } from './components/FilterBar.jsx';
 import {
   AlertIcon,
   EmptyBoxIcon,
+  LogOutIcon,
   PlusIcon,
   RefreshIcon,
   TagIcon,
+  UserIcon,
   XIcon,
 } from './components/Icons.jsx';
+import { LoginModal } from './components/LoginModal.jsx';
 import { ProductCard } from './components/ProductCard.jsx';
 import { ProductFormModal } from './components/ProductFormModal.jsx';
 import { SearchBox } from './components/SearchBox.jsx';
@@ -26,6 +29,12 @@ import {
   fetchProducts,
   updateProduct,
 } from './lib/api.js';
+import {
+  authAvailable,
+  getCurrentSession,
+  onAuthChange,
+  signOut,
+} from './lib/auth.js';
 import { copyText } from './lib/clipboard.js';
 import { buildSearchIndex, searchProducts } from './lib/search.js';
 
@@ -48,6 +57,10 @@ export default function App() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [deletingProduct, setDeletingProduct] = useState(null);
+  const [session, setSession] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
 
@@ -92,6 +105,37 @@ export default function App() {
   useEffect(() => {
     loadProducts();
   }, [loadProducts]);
+
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = onAuthChange((nextSession) => {
+      if (active) setSession(nextSession);
+    });
+
+    getCurrentSession()
+      .then((current) => {
+        if (active) setSession(current);
+      })
+      .catch(() => {
+        if (active) setSession(null);
+      })
+      .finally(() => {
+        if (active) setAuthReady(true);
+      });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (authReady && !session) {
+      setFormOpen(false);
+      setEditingProduct(null);
+      setDeletingProduct(null);
+    }
+  }, [authReady, session]);
 
   useEffect(() => {
     function handleVisibilityChange() {
@@ -186,12 +230,16 @@ export default function App() {
     setPendingScrollId(product.id);
   }, []);
 
+  const canManage = Boolean(session);
+
   function handleOpenAdd() {
+    if (!canManage) return;
     setEditingProduct(null);
     setFormOpen(true);
   }
 
   function handleOpenEdit(product) {
+    if (!canManage) return;
     setEditingProduct(product);
     setFormOpen(true);
   }
@@ -199,6 +247,28 @@ export default function App() {
   function handleCloseForm() {
     setFormOpen(false);
     setEditingProduct(null);
+  }
+
+  function handleLoginSuccess(nextSession) {
+    setSession(nextSession);
+    setLoginOpen(false);
+    notify('تم تسجيل الدخول. دلوقتي تقدر تضيف وتعدّل المنتجات.');
+  }
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+      notify('تم تسجيل الخروج.');
+    } catch (error) {
+      notify(
+        error instanceof ApiError ? error.message : 'تعذر تسجيل الخروج. جرّب تاني.',
+        'error',
+      );
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   async function handleSaveProduct(input) {
@@ -273,15 +343,46 @@ export default function App() {
             <span className="brand-name">دليل الأكواد</span>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-accent add-button"
-            onClick={handleOpenAdd}
-            disabled={addDisabled}
-          >
-            <PlusIcon size={18} />
-            <span>أضف منتج</span>
-          </button>
+          <div className="header-actions">
+            {authReady && canManage ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-ghost auth-button"
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                  aria-label="تسجيل الخروج"
+                  title={session?.user?.email ?? 'تسجيل الخروج'}
+                >
+                  <LogOutIcon size={16} />
+                  <span>خروج</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-accent add-button"
+                  onClick={handleOpenAdd}
+                  disabled={addDisabled}
+                >
+                  <PlusIcon size={18} />
+                  <span>أضف منتج</span>
+                </button>
+              </>
+            ) : null}
+
+            {authReady && !canManage ? (
+              <button
+                type="button"
+                className="btn btn-ghost auth-button"
+                onClick={() => setLoginOpen(true)}
+                disabled={!authAvailable()}
+                aria-label="دخول المسؤول"
+                title={authAvailable() ? undefined : 'إعدادات Supabase ناقصة'}
+              >
+                <UserIcon size={16} />
+                <span>دخول المسؤول</span>
+              </button>
+            ) : null}
+          </div>
         </div>
       </header>
 
@@ -369,11 +470,17 @@ export default function App() {
                 <EmptyBoxIcon size={24} />
               </span>
               <h3>الكتالوج فاضي</h3>
-              <p>أضف أول منتج عشان يظهر لكل الزوار.</p>
-              <button type="button" className="btn btn-primary" onClick={handleOpenAdd}>
-                <PlusIcon size={18} />
-                إضافة منتج
-              </button>
+              <p>
+                {canManage
+                  ? 'أضف أول منتج عشان يظهر لكل الزوار.'
+                  : 'مفيش منتجات منشورة حاليًا.'}
+              </p>
+              {canManage ? (
+                <button type="button" className="btn btn-primary" onClick={handleOpenAdd}>
+                  <PlusIcon size={18} />
+                  إضافة منتج
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -402,6 +509,7 @@ export default function App() {
                   key={product.id}
                   product={product}
                   selected={selectedId === product.id}
+                  canManage={canManage}
                   onCopy={handleCopy}
                   onEdit={handleOpenEdit}
                   onDelete={setDeletingProduct}
@@ -418,6 +526,10 @@ export default function App() {
           onClose={handleCloseForm}
           onSave={handleSaveProduct}
         />
+      ) : null}
+
+      {loginOpen ? (
+        <LoginModal onClose={() => setLoginOpen(false)} onSuccess={handleLoginSuccess} />
       ) : null}
 
       {deletingProduct ? (

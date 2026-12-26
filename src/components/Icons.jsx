@@ -96,6 +96,24 @@ export function RefreshIcon({ size = 18, className = '' }) {
   );
 }
 
+export function UserIcon({ size = 18, className = '' }) {
+  return (
+    <svg {...shared} width={size} height={size} className={className}>
+      <circle cx="12" cy="8.2" r="3.6" />
+      <path d="M5.2 19.4a6.8 6.8 0 0 1 13.6 0" />
+    </svg>
+  );
+}
+
+export function LogOutIcon({ size = 18, className = '' }) {
+  return (
+    <svg {...shared} width={size} height={size} className={className}>
+      <path d="M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10" />
+      <path d="M14.5 8.5 18 12l-3.5 3.5M18 12H9.5" />
+    </svg>
+  );
+}
+
 export function EmptyBoxIcon({ size = 26, className = '' }) {
   return (
     <svg {...shared} width={size} height={size} className={className}>

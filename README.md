@@ -5,86 +5,108 @@
 الكتالوج الحالي هو كتالوج **السباكة**: 359 منتج تحت قسم «السباكة» موزعين على 14 تصنيف، منقولة من ملف «لوازم السباكه بالكود مجمعه». أقسام تانية (كهرباء وغيرها) ممكن تتضاف بعدين من `shared/catalog.js`.
 
 - **الواجهة:** React 19 + Vite 8، عربية RTL، متوافقة مع الموبايل.
-- **التخزين:** Vercel Blob (مخزن Private) على المسار `catalog/products.json`.
-- **البحث:** بيشتغل في المتصفح فورًا من غير طلبات للسيرفر، وبيتعامل مع الهمزات و«ة/ه» و«ى/ي» والأرقام العربية، ويفصل الأرقام عن الحروف (`16بار` = `16 بار`، `50مم` = `50 مم`)، وأي ترتيب للكلمات، والأخطاء الإملائية البسيطة، والكلمات المفتاحية زي `مواسير` و`محابس` و`B.V.C` و`UV`.
-- **بدون تسجيل دخول:** أي زائر يقدر يضيف ويعدّل ويمسح (راجع [تنبيه مهم](#تنبيه-مهم)).
+- **التخزين:** Supabase (Postgres) — مفيش باك اند ولا سيرفر: المتصفح بيتعامل مع Supabase مباشرة عن طريق `@supabase/supabase-js`، والجدول محمي بـ Row Level Security.
+- **البحث:** بيشتغل في المتصفح فورًا، وبيتعامل مع الهمزات و«ة/ه» و«ى/ي» والأرقام العربية، ويفصل الأرقام عن الحروف (`16بار` = `16 بار`، `50مم` = `50 مم`)، وأي ترتيب للكلمات، والأخطاء الإملائية البسيطة، والكلمات المفتاحية زي `مواسير` و`محابس` و`B.V.C` و`UV`.
+- **الصلاحيات:** أي زائر يشوف ويبحث وينسخ الأكواد. الإضافة والتعديل والمسح للمستخدم المسجّل (المسؤول) بس.
 
-## التشغيل محليًا
+## إعداد Supabase (مرة واحدة)
 
-يتطلب Node.js 22 أو أحدث.
+1. اعمل مشروع جديد على [supabase.com](https://supabase.com).
+2. من **SQL Editor** افتح `Query` جديد، الصق محتوى ملف [`supabase/schema.sql`](supabase/schema.sql) كله واعمل **Run**. ده بينشئ جدول `products` والفهارس وسياسات الـ RLS وحد الـ 2000 منتج.
+3. من **Authentication → Users** اعمل مستخدم جديد (**Add user → Create new user**) بالإيميل وكلمة السر، وفعّل **Auto Confirm User**.
+4. من **Authentication → Sign In / Providers** اقفل خيار **Allow new users to sign up** عشان محدش يقدر يعمل حساب لنفسه ويكتب في الجدول.
+5. من **Project Settings → API** (أو زر **Connect**) انسخ:
+   - **Project URL** → `VITE_SUPABASE_URL`
+   - **anon public key** → `VITE_SUPABASE_ANON_KEY`
+   - **service_role key** → `SUPABASE_SERVICE_ROLE_KEY` (سكريبت الـ seed بس، مش بيتعرض للمتصفح)
+6. انسخ `.env.example` لملف `.env` وحط القيم:
+
+```bash
+cp .env.example .env
+```
+
+7. ثبّت الحزم واملأ الجدول بالمنتجات الأولية:
 
 ```bash
 npm install
+npm run seed
+```
+
+`npm run seed` بيرفع الـ 359 منتج من `shared/seed-products.js`. لو عندك بيانات قديمة في `.local-data/products.json` أو نسخة JSON من الـ Blob القديم وعايز تنقلها زي ما هي:
+
+```bash
+npm run seed -- .local-data/products.json
+```
+
+السكريبت بيعمل `upsert` بالـ `id`، فتقدر تشغله أكتر من مرة من غير تكرار.
+
+8. شغّل الموقع:
+
+```bash
 npm run dev
 ```
 
-افتح `http://localhost:5173`.
+افتح `http://localhost:5173`. لو الإعدادات ناقصة أو الجدول مش موجود، الصفحة هتقولك بالعربي إيه الناقص بالظبط.
 
-في التطوير المحلي، `/api/products` بيتحاكى محليًا عن طريق `server/dev-api-plugin.js` وبيتخزن في:
-
-- `.local-data/products.json` — الكتالوج الحالي.
-- `.local-data/backups/` — نسخة من الكتالوج قبل كل تعديل.
-
-أول طلب بيعمل تهيئة تلقائية بالمنتجات الأولية (359 منتج). لو عايز ترجع للبيانات الأولية، وقّف السيرفر وامسح مجلد `.local-data`.
-
-> لو كان عندك `.local-data` قديم من نسخة سابقة (منتجات البقالة/النظافة)، امسحه قبل التشغيل عشان الكتالوج الجديد يتهيّأ. نفس الكلام على أي `catalog/products.json` قديم في Vercel Blob.
+> **ملاحظة:** الـ `VITE_*` متغيرات بتتحقن وقت البناء، فبعد أي تغيير فيها على Vercel اعمل Redeploy. ممنوع تحط `SUPABASE_SERVICE_ROLE_KEY` في أي متغير يبدأ بـ `VITE_` أو في إعدادات الواجهة على Vercel.
 
 ### أوامر أخرى
 
 ```bash
-npm test        # اختبارات البحث + خدمة المنتجات + طبقة Vercel Blob
+npm test        # اختبارات البحث + طبقة البيانات
 npm run build   # بناء الإنتاج في dist/
-npm run preview # معاينة البناء (من غير API محلي)
+npm run preview # معاينة البناء محليًا
 ```
 
-> `npm run preview` بيقدم ملفات الواجهة بس؛ عشان تجرب الـ API محليًا استخدم `npm run dev`.
+### تعديل قاعدة البيانات بـ Supabase CLI
+
+المشروع مربوط بمشروع Supabase المستضاف ومهيأ فيه مجلد `supabase/` (`config.jsonc` + `migrations/`). أي تعديل في الداتا أو الإعدادات بيتحفظ في المشروع الأول:
+
+```bash
+npx supabase login                                   # مرة واحدة على جهازك
+npx supabase link --project-ref vhlkhmluydifmquqyawl # مرة واحدة
+npx supabase db push --dry-run --remote              # معاينة الـ migrations قبل التطبيق
+npx supabase db push --remote                        # تطبيق الـ migrations
+npx supabase config diff                             # معاينة فروق الإعدادات
+npx supabase config push --yes                       # تطبيق إعدادات supabase/config.jsonc
+```
+
+الـ migration الأولى `20261226155126_init_products.sql` هي نفسها `supabase/schema.sql` (الجدول + الفهارس + RLS + الـ trigger + الـ Grants). ملف `.env.local` متجاهل في Git وبيحتوي على مفاتيح التشغيل المحلي.
 
 ## النشر على Vercel
 
-1. ارفع المشروع على GitHub (أو أي Git provider) واستورد الريبو في [Vercel](https://vercel.com/new).
+1. ارفع المشروع على GitHub (أو أي Git provider) واستورده في [Vercel](https://vercel.com/new).
 2. إعدادات Vite هتتكشف تلقائيًا: Build Command = `vite build`، Output Directory = `dist`.
-3. من **Storage** في Vercel Dashboard أنشئ **Blob Store** واختار **Private** (مهم: الكود بيعمل قراءة وكتابة بـ `access: 'private'`).
-4. من تبويب **Projects** داخل الـ Blob Store، اربطه بمشروع Vercel وتأكد إن بيئة **Production** متوصلة. الربط يوفّر `BLOB_STORE_ID` و`VERCEL_OIDC_TOKEN` تلقائيًا؛ لو هتستخدم token يدوي، أضف `BLOB_READ_WRITE_TOKEN` كمتغير بيئة في مشروع Vercel.
-5. تأكد إن إصدار Node في المشروع `22.x` (مضبوط في `package.json`).
-6. اعمل Redeploy بعد ربط المخزن أو تغيير متغيرات البيئة عشان الـ Function تلتقط الإعدادات.
+3. من **Project Settings → Environment Variables** أضف `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` لكل البيئات (Production / Preview / Development).
+4. اعمل Deploy. الموقع بقى Static Site بالكامل — مفيش Serverless Functions ولا Blob Store.
 
-> لو `/api/products` رجّع `500`، راجع **Deployments → أحدث deployment → Functions → `/api/products` → Logs** لمعرفة الخطأ الفعلي، وتأكد أن اتصال Blob موجود في بيئة **Production**. رسالة `FUNCTION_INVOCATION_FAILED` تعني أن الـ Function تعطلت؛ لا تكفي وحدها لتحديد السبب.
+> لو كان عندك Blob Store قديم من النسخة السابقة، حمّل منه `catalog/products.json` لو محتاج تنقل تعديلات قديمة، وبعدها تقدر تشيل الـ Blob Store. تقدر كمان تحذف مجلد `.local-data` القديم بعد ما تتأكد إن كل حاجة اتنقلت لـ Supabase.
 
-مش محتاج تعمل أي حاجة يدويًا في الـ Blob Store: أول طلب `GET /api/products` هينشئ `catalog/products.json` بالـ 359 منتج لو الملف مش موجود.
+## الأمان والصلاحيات
 
-> **ملاحظة:** لو ربطت Blob Store عام (Public) مش Private، القراءة بـ `access: 'private'` هتفشل. استخدم Private دايمًا.
+- **القراءة:** مسموحة لـ `anon` و`authenticated` — أي حد عنده الرابط يقدر يشوف المنتجات.
+- **الكتابة (INSERT / UPDATE / DELETE):** مسموحة لـ `authenticated` بس. يعني لازم تسجّل الدخول من زر **دخول المسؤول** في الهيدر.
+- **مفيش تسجيل حساب من الموقع:** الحسابات بتتعمل يدويًا من لوحة Supabase، و**Allow new users to sign up** لازم يكون مقفول. لو سيبت التسجيل مفتوح، أي حد يقدر يعمل حساب ويكتب/يمسح المنتجات.
+- المستخدم المسجّل بيشوف زر **أضف منتج** وأزرار التعديل والمسح على الكروت؛ الزائر العادي مش بيشوفهم، ولو حاول يكتب مباشرة الـ RLS هيرفض.
+- **النسخ الاحتياطي:** Supabase بيعمل نسخ احتياطية للـ Postgres حسب خطتك (تقدر كمان تعمل تصدير CSV/JSON من Table Editor في أي وقت).
 
-## تنبيه مهم
+## البيانات (جدول `products`)
 
-الموقع مفتوح بالكامل لأي زائر: مفيش تسجيل دخول ولا كود إدارة، وأي حد عنده الرابط يقدر يضيف أو يعدّل أو يمسح أي منتج. ده اختيار مقصود حسب الطلب، لكن معناها إن أي زائر سيئ النية يقدر يمسح الكتالوج.
-
-الحماية الوحيدة هي **النسخ الاحتياطية التلقائية**:
-
-- قبل كل عملية كتابة ناجحة بيتم حفظ نسخة من الكتالوج القديم في `catalog/backups/products-<التاريخ>-<معرف>.json`.
-- لو حصلت كتابتين في نفس اللحظة، السيرفر بيعيد المحاولة تلقائيًا على أحدث نسخة (`ifMatch` + ETag) عشان مفيش تعديل يضيع.
-
-### استرجاع نسخة
-
-1. من Vercel Dashboard: **Storage** → اختر الـ Blob Store → افتح `catalog/backups/`.
-2. نزّل أحدث نسخة سليمة (ملف JSON).
-3. استبدل بيه محتوى `catalog/products.json` (من نفس الصفحة أو بـ Vercel CLI).
-4. حدّث الصفحة؛ التغيير هيظهر فورًا لأن القراءة دايمًا `useCache: false`.
-
-## واجهة الـ API
-
-| الطريقة | المسار | الوظيفة |
+| العمود | النوع | الملاحظات |
 | --- | --- | --- |
-| `GET` | `/api/products` | يرجع `{ products: [...] }` |
-| `POST` | `/api/products` | يضيف منتج جديد ويرجع `201` مع `{ product }` |
-| `PATCH` / `PUT` | `/api/products/:id` | يعدّل منتج ويرجع `{ product }` |
-| `DELETE` | `/api/products/:id` | يمسح منتج ويرجع `{ ok: true, id }` |
+| `id` | `text` | المفتاح الأساسي، بيتولّد تلقائيًا (`gen_random_uuid()`) |
+| `name` | `text` | مطلوب، 2–60 حرف |
+| `code` | `text` | مطلوب، أقصى 20 حرف، أرقام/حروف/`_`/`-`، الأرقام العربية بتتحول للإنجليزية |
+| `section` | `text` | حاليًا `plumbing` بس |
+| `category` | `text` | لازم تكون ضمن تصنيفات القسم |
+| `keywords` | `text[]` | اختياري، أقصى 12 كلمة |
+| `created_at` | `timestamptz` | وقت الإضافة |
+| `updated_at` | `timestamptz` | وقت آخر تعديل |
 
-- حقول المنتج: `name` (مطلوب، 2–60 حرف)، `code` (مطلوب، أقصى 20 حرف، أرقام/حروف/`_`/`-`، الأرقام العربية بتتحول للإنجليزية)، `section` (حاليًا `plumbing` بس)، `category` (لازم تكون ضمن تصنيفات القسم)، `keywords` (اختياري، أقصى 12 كلمة).
 - **الأكواد مش فريدة:** المصدر فيه 13 كود متكرر على منتجات مختلفة، فمسموح تضيف أو تعدّل منتج بكود موجود قبل كده. التعديل والمسح بيتم بالـ `id` مش بالكود.
-- حدود الكتالوج: 2000 منتج.
-- الأخطاء بترجع بالشكل `{ error: "..." }` مع `{ errors: { field: "..." } }` في حالة فشل التحقق (`422`).
-- `409` معناها تعارض متكرر في الكتابة — جرّب تاني.
-- ملف `catalog/products.json` التالف (مش JSON سليم) بيرجع `500` ومش بيتم الكتابة فوقه.
+- حدود الكتالوج: 2000 منتج (متطبقة بـ trigger في قاعدة البيانات + تحقق في الواجهة).
+- التحقق من المدخلات بيتم في `shared/validation.js` (مشترك بين الفورم والـ API).
+- ملف `catalog/products.json` القديم مش مستخدم خلاص.
 
 > البحث حاليًا بالاسم والكلمات المفتاحية فقط، مش بكود المنتج. الكلمات المفتاحية للمنتجات الأولية بتشمل الجمع والمصطلحات البديلة عشان البحث يلاقي المنتج بسهولة.
 
@@ -103,27 +125,24 @@ npm run preview # معاينة البناء (من غير API محلي)
 ## هيكل المشروع
 
 ```text
-api/
-  products.js              GET + POST /api/products
-  products/[id].js         PATCH/PUT/DELETE /api/products/:id
-  _lib/
-    blob-store.js          قراءة/كتابة/نسخ احتياطي على Vercel Blob
-    product-service.js     منطق CRUD + إعادة المحاولة عند التعارض + التهيئة الأولية
-    vercel-handler.js      مساعدات JSON للـ handlers
+supabase/
+  schema.sql               الجدول + الفهارس + RLS + حد 2000 منتج
+scripts/
+  seed-supabase.js         رفع المنتجات الأولية (أو ملف JSON) لـ Supabase
 shared/
   catalog.js               الأقسام والتصنيفات الثابتة + حدود الحقول
   seed-products.js         المنتجات الأولية (359 منتج سباكة)
   validation.js            التحقق من المدخلات وتوحيد الأكواد
-server/
-  dev-api-plugin.js        محاكاة الـ API داخل Vite وقت التطوير
-  local-store.js           تخزين محلي في .local-data
 src/
-  App.jsx                  الصفحة الرئيسية (بحث/فلترة/CRUD/حالات)
-  components/              SearchBox, FilterBar, ProductCard, Modals, Toast, Icons
+  App.jsx                  الصفحة الرئيسية (بحث/فلترة/CRUD/تسجيل الدخول/حالات)
+  components/              SearchBox, FilterBar, ProductCard, Modals, LoginModal, Toast, Icons
+  lib/supabase.js          عميل Supabase (بيقرأ VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY)
+  lib/api.js               عمليات المنتجات (قراءة/إضافة/تعديل/مسح) + ترجمة الأخطاء
+  lib/auth.js              تسجيل الدخول والخروج والجلسة
   lib/search.js            توحيد النص العربي والبحث الذكي
-  lib/api.js               عميل الـ API
   lib/clipboard.js         النسخ مع بديل للمتصفحات القديمة
   styles.css               كل التنسيقات
+.env.example               نموذج متغيرات البيئة
 CATALOG-NOTES.md           تفاصيل تنظيف كتالوج السباكة والأكواد المكررة/المشكوك فيها
 ```
 
@@ -150,3 +169,13 @@ CATALOG-NOTES.md           تفاصيل تنظيف كتالوج السباكة �
 | **الإجمالي** | | **359** |
 
 الأقسام والتصنيفات ثابتة في `shared/catalog.js`؛ لو عايز تضيف قسم جديد (كهرباء مثلًا) أو تعدّل التصنيفات غيّر الملف ده. المنتجات الأولية في `shared/seed-products.js`.
+
+## استكشاف الأخطاء
+
+| الرسالة | السبب والحل |
+| --- | --- |
+| «إعدادات Supabase ناقصة…» | ملف `.env` مش موجود أو المتغيرات ناقصة. انسخ `.env.example` لـ `.env` وحط القيم، وبعدين وقّف وشغّل `npm run dev` تاني. |
+| «جدول المنتجات مش موجود في Supabase…» | نفّذ `supabase/schema.sql` من SQL Editor. |
+| «مش مسموح بالتعديل. سجّل الدخول…» | الجلسة انتهت أو المستخدم مش مسجّل. اعمل دخول من **دخول المسؤول**. |
+| «الإيميل أو كلمة السر غلط» | راجع بيانات المستخدم اللي عملته من Authentication → Users. |
+| الجدول فاضي بعد الإعداد | شغّل `npm run seed` وتأكد إن `SUPABASE_SERVICE_ROLE_KEY` صح. |

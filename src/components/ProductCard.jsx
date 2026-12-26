@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getCategoryName, getSectionName } from '../../shared/catalog.js';
 import { CheckIcon, CopyIcon, PencilIcon, TrashIcon } from './Icons.jsx';
 
-export function ProductCard({ product, selected, onCopy, onEdit, onDelete }) {
+export function ProductCard({ product, selected, canManage, onCopy, onEdit, onDelete }) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef(null);
 
@@ -34,26 +34,28 @@ export function ProductCard({ product, selected, onCopy, onEdit, onDelete }) {
             {getCategoryName(product.section, product.category)}
           </span>
         </div>
-        <div className="card-actions">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => onEdit(product)}
-            aria-label={`تعديل ${product.name}`}
-            title="تعديل المنتج"
-          >
-            <PencilIcon size={17} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn icon-btn-danger"
-            onClick={() => onDelete(product)}
-            aria-label={`مسح ${product.name}`}
-            title="مسح المنتج"
-          >
-            <TrashIcon size={17} />
-          </button>
-        </div>
+        {canManage ? (
+          <div className="card-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => onEdit(product)}
+              aria-label={`تعديل ${product.name}`}
+              title="تعديل المنتج"
+            >
+              <PencilIcon size={17} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn-danger"
+              onClick={() => onDelete(product)}
+              aria-label={`مسح ${product.name}`}
+              title="مسح المنتج"
+            >
+              <TrashIcon size={17} />
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <h3 className="product-name">{product.name}</h3>
