@@ -1,13 +1,19 @@
 import { PRODUCT_LIMITS } from '../../shared/catalog.js';
-import { validateProductInput } from '../../shared/validation.js';
+import {
+  findProductDuplicates,
+  normalizeCodeKey,
+  normalizeNameKey,
+  validateProductInput,
+} from '../../shared/validation.js';
 import { getSupabase, SUPABASE_CONFIG_MESSAGE } from './supabase.js';
 
 export class ApiError extends Error {
-  constructor(message, { errors = null, status = 0 } = {}) {
+  constructor(message, { errors = null, status = 0, duplicates = null } = {}) {
     super(message);
     this.name = 'ApiError';
     this.errors = errors;
     this.status = status;
+    this.duplicates = duplicates;
   }
 }
 
@@ -92,23 +98,70 @@ function validateInput(input) {
   return validation.value;
 }
 
+function buildDuplicateError(matches) {
+  const errors = {};
+  let nameMatch = null;
+  let codeMatch = null;
+
+  for (const match of matches) {
+    if (match.reasons.includes('name') && !nameMatch) nameMatch = match.product;
+    if (match.reasons.includes('code') && !codeMatch) codeMatch = match.product;
+  }
+
+  if (nameMatch) {
+    errors.name = `فيه صنف تاني بنفس الاسم: «${nameMatch.name}» (كود ${nameMatch.code}).`;
+  }
+  if (codeMatch) {
+    errors.code = `فيه صنف تاني بنفس الكود: «${codeMatch.name}» (كود ${codeMatch.code}).`;
+  }
+
+  const first = matches[0].product;
+  let message;
+  if (nameMatch && codeMatch && nameMatch.id !== codeMatch.id) {
+    message = `الصنف موجود بالفعل: «${nameMatch.name}» بنفس الاسم، و«${codeMatch.name}» بنفس الكود.`;
+  } else if (nameMatch && codeMatch) {
+    message = `الصنف موجود بالفعل بنفس الاسم والكود: «${first.name}» بكود ${first.code}.`;
+  } else if (nameMatch) {
+    message = `الصنف موجود بالفعل بنفس الاسم: «${nameMatch.name}» بكود ${nameMatch.code}.`;
+  } else {
+    message = `الصنف موجود بالفعل بنفس الكود: «${codeMatch.name}» بكود ${codeMatch.code}.`;
+  }
+
+  return new ApiError(message, {
+    status: 409,
+    errors,
+    duplicates: matches,
+  });
+}
+
 export function createProductApi(supabase) {
+  async function listProducts() {
+    const { data, error } = await supabase
+      .from('products')
+      .select(PRODUCT_COLUMNS)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true });
+
+    if (error) throw translateDbError(error);
+    return Array.isArray(data) ? data.map(mapProductRow) : [];
+  }
+
+  async function assertNoDuplicates(products, value, options) {
+    const matches = findProductDuplicates(products, value, options);
+    if (matches.length > 0) throw buildDuplicateError(matches);
+  }
+
   return {
     async fetchProducts() {
-      const { data, error } = await supabase
-        .from('products')
-        .select(PRODUCT_COLUMNS)
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: true });
-
-      if (error) throw translateDbError(error);
-      return (data ?? []).map(mapProductRow);
+      return listProducts();
     },
 
     async createProduct(input) {
       const value = validateInput(input);
-      const now = new Date().toISOString();
+      const products = await listProducts();
+      await assertNoDuplicates(products, value);
 
+      const now = new Date().toISOString();
       const { data, error } = await supabase
         .from('products')
         .insert({
@@ -126,6 +179,22 @@ export function createProductApi(supabase) {
     async updateProduct(id, input) {
       if (!id) throw new ApiError('المنتج غير محدد.', { status: 400 });
       const value = validateInput(input);
+      const products = await listProducts();
+      const current = products.find((product) => product.id === id);
+
+      // Only reject duplicates for a name/code that is actually being changed,
+      // so legacy duplicate rows can still have their other fields edited.
+      if (current) {
+        const checkName = normalizeNameKey(value.name) !== normalizeNameKey(current.name);
+        const checkCode = normalizeCodeKey(value.code) !== normalizeCodeKey(current.code);
+        if (checkName || checkCode) {
+          await assertNoDuplicates(products, value, {
+            excludeId: id,
+            checkName,
+            checkCode,
+          });
+        }
+      }
 
       const { data, error } = await supabase
         .from('products')

@@ -42,6 +42,43 @@ export function normalizeCodeKey(code) {
   return toLatinDigits(cleanSpaces(code)).toLowerCase();
 }
 
+export function normalizeNameKey(name) {
+  return cleanSpaces(name).normalize('NFC').toLowerCase();
+}
+
+/**
+ * Finds existing products that share the same normalized name and/or code.
+ * `matches` is an array of `{ product, reasons }` where reasons contains
+ * 'name' and/or 'code'.
+ */
+export function findProductDuplicates(
+  products,
+  input,
+  { excludeId = null, checkName = true, checkCode = true } = {},
+) {
+  const nameKey = checkName ? normalizeNameKey(input?.name) : '';
+  const codeKey = checkCode ? normalizeCodeKey(input?.code) : '';
+  const matches = new Map();
+
+  for (const product of products ?? []) {
+    if (!product || (excludeId && product.id === excludeId)) continue;
+
+    const reasons = [];
+    if (nameKey && normalizeNameKey(product.name) === nameKey) reasons.push('name');
+    if (codeKey && normalizeCodeKey(product.code) === codeKey) reasons.push('code');
+    if (reasons.length === 0) continue;
+
+    const existing = matches.get(product.id);
+    if (existing) {
+      existing.reasons.push(...reasons);
+    } else {
+      matches.set(product.id, { product, reasons });
+    }
+  }
+
+  return [...matches.values()];
+}
+
 export function parseKeywords(input) {
   const rawList = Array.isArray(input)
     ? input
@@ -65,8 +102,9 @@ export function parseKeywords(input) {
   return keywords;
 }
 
-// Source documents can list the same code on more than one distinct item,
-// so codes are intentionally not unique; any valid code is accepted.
+// Legacy catalog rows may still share a name or code, so input validation does
+// not reject duplicates by itself; write operations check them against the
+// existing catalog in src/lib/api.js.
 export function validateProductInput(input) {
   const errors = {};
   const source = input && typeof input === 'object' ? input : {};

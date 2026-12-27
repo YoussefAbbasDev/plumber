@@ -101,14 +101,18 @@ function tokenTier(queryToken, candidateTokens) {
   }
 
   let best = 0;
-  for (const candidate of candidateTokens) {
-    if (candidate.startsWith(queryToken)) {
-      best = Math.max(best, 82);
+  // Prefix matching needs at least 3 characters; for shorter tokens (like the
+  // "بى فى سى" syllables) it would match unrelated words such as "سيكا فيلكس".
+  if (queryToken.length >= 3) {
+    for (const candidate of candidateTokens) {
+      if (candidate.startsWith(queryToken)) {
+        best = Math.max(best, 82);
+      }
     }
   }
   if (best > 0) return best;
 
-  if (queryToken.length >= 2) {
+  if (queryToken.length >= 3) {
     for (const candidate of candidateTokens) {
       if (candidate.includes(queryToken)) {
         best = Math.max(best, 62);

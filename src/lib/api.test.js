@@ -20,8 +20,14 @@ const dbRow = {
   updated_at: '2026-02-01T10:00:00.000Z',
 };
 
-function createFakeSupabase(result) {
+function createFakeSupabase(results) {
   const calls = [];
+  const queue = Array.isArray(results) ? [...results] : [results];
+  let index = 0;
+  const nextResult = () => {
+    if (index < queue.length) return queue[index++];
+    return queue[queue.length - 1];
+  };
   const query = {};
 
   for (const method of ['select', 'order', 'insert', 'update', 'delete', 'eq']) {
@@ -33,13 +39,13 @@ function createFakeSupabase(result) {
 
   query.single = () => {
     calls.push(['single']);
-    return Promise.resolve(result);
+    return Promise.resolve(nextResult());
   };
   query.maybeSingle = () => {
     calls.push(['maybeSingle']);
-    return Promise.resolve(result);
+    return Promise.resolve(nextResult());
   };
-  query.then = (resolve, reject) => Promise.resolve(result).then(resolve, reject);
+  query.then = (resolve, reject) => Promise.resolve(nextResult()).then(resolve, reject);
 
   const client = {
     from(table) {
@@ -190,6 +196,134 @@ describe('products API with Supabase', () => {
     await expect(
       createProductApi(missing.client).updateProduct('missing-id', validInput),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('blocks adding a duplicate name and returns the existing product', async () => {
+    const existingRow = { ...dbRow, id: 'row-existing', code: '9002' };
+    const { client, calls } = createFakeSupabase([
+      { data: [existingRow], error: null },
+      { data: null, error: null },
+    ]);
+
+    const error = await createProductApi(client)
+      .createProduct({ ...validInput, name: '  منتج   اختبار ', code: '9003' })
+      .catch((err) => err);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.status).toBe(409);
+    expect(error.message).toContain('الصنف موجود بالفعل');
+    expect(error.errors.name).toEqual(expect.any(String));
+    expect(error.errors.code).toBeUndefined();
+    expect(error.duplicates).toHaveLength(1);
+    expect(error.duplicates[0].product).toMatchObject({
+      id: 'row-existing',
+      name: 'منتج اختبار',
+      code: '9002',
+    });
+    expect(error.duplicates[0].reasons).toEqual(['name']);
+    expect(calls.some(([method]) => method === 'insert')).toBe(false);
+  });
+
+  it('blocks adding a duplicate code (including Arabic digits) and returns the existing product', async () => {
+    const existingRow = { ...dbRow, id: 'row-existing' };
+    const { client, calls } = createFakeSupabase([
+      { data: [existingRow], error: null },
+      { data: null, error: null },
+    ]);
+
+    const error = await createProductApi(client)
+      .createProduct({ ...validInput, name: 'منتج جديد', code: ' ٩٠٠١ ' })
+      .catch((err) => err);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.status).toBe(409);
+    expect(error.message).toContain('الصنف موجود بالفعل');
+    expect(error.errors.code).toEqual(expect.any(String));
+    expect(error.errors.name).toBeUndefined();
+    expect(error.duplicates).toHaveLength(1);
+    expect(error.duplicates[0].product).toMatchObject({
+      id: 'row-existing',
+      name: 'منتج اختبار',
+      code: '9001',
+    });
+    expect(error.duplicates[0].reasons).toEqual(['code']);
+    expect(calls.some(([method]) => method === 'insert')).toBe(false);
+  });
+
+  it('reports both the matching name and the matching code when they belong to different products', async () => {
+    const sameNameRow = { ...dbRow, id: 'row-name', code: '1111' };
+    const sameCodeRow = { ...dbRow, id: 'row-code', name: 'صنف تاني', code: '9001' };
+    const { client, calls } = createFakeSupabase([
+      { data: [sameNameRow, sameCodeRow], error: null },
+      { data: null, error: null },
+    ]);
+
+    const error = await createProductApi(client)
+      .createProduct({ ...validInput, name: 'منتج اختبار', code: '9001' })
+      .catch((err) => err);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.status).toBe(409);
+    expect(error.errors.name).toContain('منتج اختبار');
+    expect(error.errors.code).toContain('صنف تاني');
+    expect(error.duplicates).toHaveLength(2);
+    expect(error.duplicates[0].product.id).toBe('row-name');
+    expect(error.duplicates[0].reasons).toEqual(['name']);
+    expect(error.duplicates[1].product.id).toBe('row-code');
+    expect(error.duplicates[1].reasons).toEqual(['code']);
+    expect(calls.some(([method]) => method === 'insert')).toBe(false);
+  });
+
+  it('blocks changing a product name or code to one that already exists', async () => {
+    const otherRow = { ...dbRow, id: 'row-2', name: 'صنف تاني', code: '9002' };
+
+    const nameConflict = createFakeSupabase([
+      { data: [dbRow, otherRow], error: null },
+      { data: null, error: null },
+    ]);
+    const nameError = await createProductApi(nameConflict.client)
+      .updateProduct('row-1', { ...validInput, name: 'صنف تاني' })
+      .catch((err) => err);
+
+    expect(nameError).toBeInstanceOf(ApiError);
+    expect(nameError.status).toBe(409);
+    expect(nameError.duplicates).toEqual([
+      { product: expect.objectContaining({ id: 'row-2' }), reasons: ['name'] },
+    ]);
+    expect(nameConflict.calls.some(([method]) => method === 'update')).toBe(false);
+
+    const codeConflict = createFakeSupabase([
+      { data: [dbRow, otherRow], error: null },
+      { data: null, error: null },
+    ]);
+    const codeError = await createProductApi(codeConflict.client)
+      .updateProduct('row-1', { ...validInput, code: '9002' })
+      .catch((err) => err);
+
+    expect(codeError).toBeInstanceOf(ApiError);
+    expect(codeError.status).toBe(409);
+    expect(codeError.duplicates).toEqual([
+      { product: expect.objectContaining({ id: 'row-2' }), reasons: ['code'] },
+    ]);
+    expect(codeConflict.calls.some(([method]) => method === 'update')).toBe(false);
+  });
+
+  it('allows updating a product without changing its own name or code, even if it is a legacy duplicate', async () => {
+    const legacyDuplicate = { ...dbRow, id: 'row-2' };
+    const updatedRow = { ...dbRow, category: 'valves' };
+    const { client, calls } = createFakeSupabase([
+      { data: [dbRow, legacyDuplicate], error: null },
+      { data: updatedRow, error: null },
+    ]);
+
+    const updated = await createProductApi(client).updateProduct('row-1', {
+      ...validInput,
+      category: 'valves',
+    });
+
+    expect(updated).toMatchObject({ id: 'row-1', category: 'valves' });
+    expect(calls).toContainEqual(['eq', 'id', 'row-1']);
+    expect(calls.some(([method]) => method === 'update')).toBe(true);
   });
 
   it('deletes a product by id and reports a missing row as 404', async () => {

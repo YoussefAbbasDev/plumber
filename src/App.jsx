@@ -230,6 +230,20 @@ export default function App() {
     setPendingScrollId(product.id);
   }, []);
 
+  const handleShowExisting = useCallback((existing) => {
+    if (!existing?.id) return;
+    setProducts((current) =>
+      current.some((item) => item.id === existing.id) ? current : [existing, ...current],
+    );
+    setQuery('');
+    setSection('all');
+    setCategory('all');
+    setSelectedId(existing.id);
+    setPendingScrollId(existing.id);
+    setFormOpen(false);
+    setEditingProduct(null);
+  }, []);
+
   const canManage = Boolean(session);
 
   function handleOpenAdd() {
@@ -525,6 +539,7 @@ export default function App() {
           product={editingProduct}
           onClose={handleCloseForm}
           onSave={handleSaveProduct}
+          onShowExisting={handleShowExisting}
         />
       ) : null}
 

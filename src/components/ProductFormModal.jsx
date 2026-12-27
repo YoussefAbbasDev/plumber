@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { PRODUCT_LIMITS, SECTIONS, findSection } from '../../shared/catalog.js';
+import {
+  PRODUCT_LIMITS,
+  SECTIONS,
+  findSection,
+  getCategoryName,
+  getSectionName,
+} from '../../shared/catalog.js';
 import { validateProductInput } from '../../shared/validation.js';
 import { ApiError } from '../lib/api.js';
 import { AlertIcon, CheckIcon, PlusIcon } from './Icons.jsx';
@@ -24,11 +30,19 @@ function getInitialValues(product) {
 
 const FIELD_ORDER = ['name', 'code', 'section', 'category', 'keywords'];
 
-export function ProductFormModal({ product, onClose, onSave }) {
+function duplicateReasonLabel(reasons) {
+  const labels = [];
+  if (reasons.includes('name')) labels.push('نفس الاسم');
+  if (reasons.includes('code')) labels.push('نفس الكود');
+  return labels.join(' و ');
+}
+
+export function ProductFormModal({ product, onClose, onSave, onShowExisting }) {
   const isEdit = Boolean(product);
   const [values, setValues] = useState(() => getInitialValues(product));
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
+  const [duplicates, setDuplicates] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
   const section = findSection(values.section) ?? SECTIONS[0];
@@ -41,6 +55,7 @@ export function ProductFormModal({ product, onClose, onSave }) {
       fields.forEach((field) => delete next[field]);
       return next;
     });
+    setDuplicates((current) => (current.length ? [] : current));
     if (formError) setFormError('');
   }
 
@@ -76,6 +91,7 @@ export function ProductFormModal({ product, onClose, onSave }) {
     if (!validation.ok) {
       setErrors(validation.errors);
       setFormError('');
+      setDuplicates([]);
       const firstInvalid = FIELD_ORDER.find((field) => validation.errors[field]);
       if (firstInvalid) document.getElementById(`product-${firstInvalid}`)?.focus();
       return;
@@ -84,14 +100,17 @@ export function ProductFormModal({ product, onClose, onSave }) {
     setSubmitting(true);
     setErrors({});
     setFormError('');
+    setDuplicates([]);
 
     try {
       await onSave(validation.value);
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.errors) setErrors(error.errors);
+        setDuplicates(Array.isArray(error.duplicates) ? error.duplicates : []);
         setFormError(error.message || 'تعذر حفظ المنتج.');
       } else {
+        setDuplicates([]);
         setFormError('تعذر حفظ المنتج. جرّب تاني.');
       }
     } finally {
@@ -114,6 +133,44 @@ export function ProductFormModal({ product, onClose, onSave }) {
           <div className="form-alert" role="alert">
             <AlertIcon size={17} />
             <span>{formError}</span>
+          </div>
+        ) : null}
+
+        {duplicates.length > 0 ? (
+          <div className="duplicate-panel" role="region" aria-label="الصنف الموجود بالفعل">
+            <p className="duplicate-panel-title">الصنف الموجود في الكتالوج:</p>
+            <ul className="duplicate-list">
+              {duplicates.map(({ product: existing, reasons }) => (
+                <li className="duplicate-card" key={existing.id}>
+                  <div className="duplicate-card-info">
+                    <p className="duplicate-name">{existing.name}</p>
+                    <div className="duplicate-meta">
+                      <span className="duplicate-code" dir="ltr">
+                        {existing.code}
+                      </span>
+                      <span className="duplicate-category">
+                        {getSectionName(existing.section)} ·{' '}
+                        {getCategoryName(existing.section, existing.category)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="duplicate-card-side">
+                    <span className="duplicate-reason">
+                      {duplicateReasonLabel(reasons)}
+                    </span>
+                    {onShowExisting ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost duplicate-show"
+                        onClick={() => onShowExisting(existing)}
+                      >
+                        عرض في الكتالوج
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
 

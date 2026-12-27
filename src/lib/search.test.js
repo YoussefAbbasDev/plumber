@@ -44,7 +44,7 @@ describe('normalizeArabic', () => {
 
 describe('smart search on the plumbing catalog', () => {
   it('returns all products in catalog order for an empty query', () => {
-    expect(SEED_PRODUCTS).toHaveLength(359);
+    expect(SEED_PRODUCTS).toHaveLength(387);
     expect(namesFor('')).toHaveLength(SEED_PRODUCTS.length);
     expect(namesFor('   ')).toHaveLength(SEED_PRODUCTS.length);
     expect(codesFor('')).toEqual(SEED_PRODUCTS.map((product) => product.code));
@@ -113,7 +113,7 @@ describe('smart search on the plumbing catalog', () => {
 
   it('finds pools, brands and manual aliases through keywords', () => {
     const poolResults = resultsFor('مسبح');
-    expect(poolResults).toHaveLength(21);
+    expect(poolResults).toHaveLength(22);
     expect(poolResults.every((result) => result.product.category === 'pools')).toBe(true);
 
     const duravitResults = resultsFor('Duravit');
@@ -126,6 +126,13 @@ describe('smart search on the plumbing catalog', () => {
     );
     expect(codesFor('G96320AA')[0]).toBe('5005838');
     expect(codesFor('يدخلاط')[0]).toBe('5005838');
+  });
+
+  it('finds the added plumbing batch and keeps old aliases searchable', () => {
+    expect(namesFor('صفيحة منشار بولاندى')).toEqual(['صفيحة منشار بولاندى']);
+    expect(namesFor('شداد حوض وش')).toEqual(['شداد حوض وش']);
+    expect(codesFor('بليه 6204')).toContain('5001112');
+    expect(namesFor('مقبض هاند مكسر')).toEqual(['مقبض هاند مكسر ايديال استندر']);
   });
 
   it('keeps distinct products that share a source code separately searchable', () => {
